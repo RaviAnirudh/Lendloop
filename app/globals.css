@@ -47,3 +47,4 @@ button, .button { cursor: pointer; text-decoration: none; }
 button:disabled { opacity: .5; cursor: wait; }
 .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .danger { color: var(--danger); }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; }

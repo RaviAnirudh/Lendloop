@@ -1,6 +1,6 @@
 "use client";
 
-import { Show, SignInButton } from "@clerk/nextjs";
+import { Show, SignInButton, SignUpButton } from "@clerk/nextjs";
 import { useQuery } from "convex/react";
 import Link from "next/link";
 import { api } from "@/convex/_generated/api";
@@ -14,9 +14,14 @@ export default function HomePage() {
         <h1>LendLoop</h1>
         <p>Borrow what you need. Lend what you don&apos;t.</p>
         <Show when="signed-out">
-          <SignInButton mode="modal">
-            <button className="primary">Sign in to lend or borrow</button>
-          </SignInButton>
+          <div className="actions">
+            <SignInButton mode="modal">
+              <button className="primary">Sign in to lend or borrow</button>
+            </SignInButton>
+            <SignUpButton mode="modal">
+              <button>Create an account</button>
+            </SignUpButton>
+          </div>
         </Show>
         <Show when="signed-in">
           <Link className="button primary" href="/board">
