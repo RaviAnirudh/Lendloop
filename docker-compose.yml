@@ -1,0 +1,41 @@
+x-n8n: &n8n
+  image: n8nio/n8n:2.50.19
+  environment:
+    N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set it in .env}
+    GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-UTC}
+    TZ: ${GENERIC_TIMEZONE:-UTC}
+    CODE_ENABLE_STDOUT: "true"
+    N8N_DIAGNOSTICS_ENABLED: "false"
+    # Execution data holds names and emails, so keep it for one week only.
+    EXECUTIONS_DATA_PRUNE: "true"
+    EXECUTIONS_DATA_MAX_AGE: "168"
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
+services:
+  # One-shot: imports credentials and workflows from .env, then exits.
+  n8n-setup:
+    <<: *n8n
+    entrypoint: ["node", "/setup/scripts/setup.mjs"]
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set it in .env}
+      CONVEX_SITE_URL_FOR_N8N: ${CONVEX_SITE_URL_FOR_N8N:?set it in .env}
+      CONVEX_TO_N8N_SECRET: ${CONVEX_TO_N8N_SECRET:?set it in .env}
+      N8N_TO_CONVEX_SECRET: ${N8N_TO_CONVEX_SECRET:?set it in .env}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/setup:ro
+
+  n8n:
+    <<: *n8n
+    restart: unless-stopped
+    depends_on:
+      n8n-setup:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+volumes:
+  n8n_data:

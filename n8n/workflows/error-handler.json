@@ -1,0 +1,80 @@
+{
+  "id": "llErrorHandler01",
+  "name": "LendLoop: error handler",
+  "nodes": [
+    {
+      "id": "on-workflow-error",
+      "name": "On workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "describe-failure",
+      "name": "Describe failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst error = data.execution?.error ?? data.trigger?.error ?? {};\nconst report = {\n  key: String(data.execution?.id ?? \"trigger-\" + Date.now()),\n  workflow: data.workflow?.name ?? \"unknown\",\n  node: data.execution?.lastNodeExecuted ?? \"trigger\",\n  message: String(error.message ?? \"unknown error\").slice(0, 500),\n};\nconsole.error(\"[LendLoop automation failure] \" + JSON.stringify(report));\nreturn [{ json: { method: \"POST\", path: \"/automation/errors\", body: report } }];"
+      }
+    },
+    {
+      "id": "report-to-app",
+      "name": "Report to app",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llSignedConvex01"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "On workflow error": {
+      "main": [
+        [
+          {
+            "node": "Describe failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Describe failure": {
+      "main": [
+        [
+          {
+            "node": "Report to app",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}

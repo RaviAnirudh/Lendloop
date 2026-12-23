@@ -1,0 +1,579 @@
+{
+  "id": "llRequestNotify1",
+  "name": "LendLoop: request notification",
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-request",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "webhookId": "lendloop-request"
+    },
+    {
+      "id": "read-raw-body",
+      "name": "Read raw body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// The signature covers the exact bytes received, so never re-serialize first.\nconst raw = (await this.helpers.getBinaryDataBuffer(0, \"data\")).toString(\"utf8\");\nconst headers = $input.first().json.headers;\nconst timestamp = String(headers[\"x-lendloop-timestamp\"] ?? \"\");\nreturn [{ json: {\n  raw, timestamp,\n  signature: String(headers[\"x-lendloop-signature\"] ?? \"\"),\n  message: timestamp + \".\" + raw,\n} }];"
+      }
+    },
+    {
+      "id": "compute-hmac",
+      "name": "Compute HMAC",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        400,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.message }}",
+        "dataPropertyName": "digest",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "llHmacFromConvex",
+          "name": "LendLoop HMAC (Convex to n8n)"
+        }
+      }
+    },
+    {
+      "id": "check-signature",
+      "name": "Check signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const { raw, timestamp, signature, digest } = $input.first().json;\nconst expected = \"sha256=\" + digest;\n// Constant-time comparison.\nlet diff = expected.length ^ signature.length;\nfor (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);\nconst fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300;\nconst valid = diff === 0 && fresh;\nreturn [{ json: { valid, payload: valid ? JSON.parse(raw) : null } }];"
+      }
+    },
+    {
+      "id": "signature-valid-",
+      "name": "Signature valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "reject-401-",
+      "name": "Reject (401)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1000,
+        220
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"invalid signature\"}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "prepare-claim",
+      "name": "Prepare claim",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { json: { method: \"POST\", path: \"/automation/deliveries/claim\", body: { key: \"event:\" + $json.payload.eventId } } };"
+      }
+    },
+    {
+      "id": "claim-delivery",
+      "name": "Claim delivery",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llSignedConvex01"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "decision",
+      "name": "Decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1400,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "send",
+                    "leftValue": "={{ $json.response.decision }}",
+                    "rightValue": "send",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "send"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "in_progress",
+                    "leftValue": "={{ $json.response.decision }}",
+                    "rightValue": "in_progress",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "in_progress"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      }
+    },
+    {
+      "id": "send-notification",
+      "name": "Send notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "const event = $('Check signature').first().json.payload;\nconst key = \"event:\" + event.eventId;\nconst to = event.recipient;\nconst what = {\n  request_created: \"New borrow request for \" + event.toolName + \" from \" + event.counterpartName,\n  request_approved: event.counterpartName + \" approved your request for \" + event.toolName,\n  request_declined: \"Your request for \" + event.toolName + \" was declined\",\n  request_cancelled: \"Booking cancelled: \" + event.toolName,\n  loan_returned: event.toolName + \" was marked as returned\",\n};\nconst subject = what[event.type] ?? \"Update about \" + event.toolName;\nconst text = \"Hi \" + to.name + \", \" + subject + \" (\" + event.startDate + \" to \" + event.endDate + \").\";\n// Logged mock. To send real messages, replace this node with Email, Slack\n// or Discord, keeping its error output connected.\nconst masked = (email) => email ? email.replace(/^(.).*(@.*)$/, \"$1***$2\") : \"(no email)\";\nconsole.log(\"[LendLoop mock notification] to=\" + masked(to.email) + \" subject=\" + subject);\nreturn { json: { key, delivered: true, subject, text } };"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "prepare-sent",
+      "name": "Prepare sent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        -200
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { json: { method: \"POST\", path: \"/automation/deliveries/complete\", body: { key: $json.key, status: \"sent\" } } };"
+      }
+    },
+    {
+      "id": "write-back-sent",
+      "name": "Write back sent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2040,
+        -200
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llSignedConvex01"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "done-200-",
+      "name": "Done (200)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2240,
+        -200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"result\":\"sent\"}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "prepare-failed",
+      "name": "Prepare failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { json: { method: \"POST\", path: \"/automation/deliveries/complete\", body: { key: \"event:\" + $('Check signature').first().json.payload.eventId, status: \"failed\" } } };"
+      }
+    },
+    {
+      "id": "write-back-failed",
+      "name": "Write back failed",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2040,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llSignedConvex01"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "send-failed-500-",
+      "name": "Send failed (500)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2240,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"send failed\"}",
+        "options": {
+          "responseCode": 500
+        }
+      }
+    },
+    {
+      "id": "raise-send-failure",
+      "name": "Raise send failure",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2440,
+        0
+      ],
+      "parameters": {
+        "errorMessage": "Request notification could not be sent"
+      }
+    },
+    {
+      "id": "busy-409-",
+      "name": "Busy (409)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1620,
+        120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"result\":\"in progress\"}",
+        "options": {
+          "responseCode": 409
+        }
+      }
+    },
+    {
+      "id": "skip-200-",
+      "name": "Skip (200)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1620,
+        260
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"result\":\"nothing to send\"}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Read raw body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read raw body": {
+      "main": [
+        [
+          {
+            "node": "Compute HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute HMAC": {
+      "main": [
+        [
+          {
+            "node": "Check signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check signature": {
+      "main": [
+        [
+          {
+            "node": "Signature valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature valid?": {
+      "main": [
+        [
+          {
+            "node": "Prepare claim",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject (401)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare claim": {
+      "main": [
+        [
+          {
+            "node": "Claim delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim delivery": {
+      "main": [
+        [
+          {
+            "node": "Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision": {
+      "main": [
+        [
+          {
+            "node": "Send notification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Busy (409)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip (200)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send notification": {
+      "main": [
+        [
+          {
+            "node": "Prepare sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare sent": {
+      "main": [
+        [
+          {
+            "node": "Write back sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write back sent": {
+      "main": [
+        [
+          {
+            "node": "Done (200)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare failed": {
+      "main": [
+        [
+          {
+            "node": "Write back failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write back failed": {
+      "main": [
+        [
+          {
+            "node": "Send failed (500)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send failed (500)": {
+      "main": [
+        [
+          {
+            "node": "Raise send failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "llErrorHandler01"
+  },
+  "active": false,
+  "pinData": {}
+}

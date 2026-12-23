@@ -1,0 +1,49 @@
+:root {
+  --bg: #fafaf8;
+  --surface: #fff;
+  --text: #1f2421;
+  --muted: #667069;
+  --line: #e2e5e1;
+  --accent: #1f6f4a;
+  --danger: #a32d2d;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+.page { max-width: 60rem; margin: 0 auto; padding: 1.25rem; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.2rem; margin-top: 2rem; }
+a { color: var(--accent); }
+.hero { text-align: center; padding: 3rem 0 1rem; }
+.hero h1 { font-size: 2.5rem; margin: 0; }
+.nav { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; border-bottom: 1px solid var(--line); padding-bottom: .75rem; }
+.nav a { text-decoration: none; color: var(--muted); }
+.nav a[aria-current="page"] { color: var(--text); font-weight: 600; }
+.nav .brand { color: var(--accent); font-weight: 700; }
+.grid, .stack { list-style: none; padding: 0; display: grid; gap: .75rem; }
+.grid { grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: .6rem; padding: 1rem; display: flex; flex-direction: column; gap: .4rem; }
+.card p { margin: 0; overflow-wrap: anywhere; }
+.row, .card.row { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.spacer { flex: 1; }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+.error { color: var(--danger); margin: 0; }
+.badge { font-size: .75rem; border: 1px solid var(--line); border-radius: 1rem; padding: 0 .55rem; }
+.badge.ok { color: var(--accent); border-color: currentColor; }
+.badge.warn { color: #8a5a00; border-color: currentColor; }
+.badge.bad { color: var(--danger); border-color: currentColor; }
+.badge.trusted { margin-left: .4rem; color: #fff; background: var(--accent); }
+.form { display: flex; flex-direction: column; gap: .6rem; }
+.form label { display: flex; flex-direction: column; gap: .2rem; font-size: .9rem; }
+.form.card { max-width: 30rem; }
+input, select, textarea, button, .button { font: inherit; border: 1px solid var(--line); border-radius: .4rem; padding: .35rem .7rem; background: var(--surface); color: inherit; }
+button, .button { cursor: pointer; text-decoration: none; }
+button:disabled { opacity: .5; cursor: wait; }
+.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.danger { color: var(--danger); }
