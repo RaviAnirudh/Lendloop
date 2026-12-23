@@ -98,6 +98,32 @@ in Git Bash or a Unix shell, since Windows PowerShell 5.1 strips the inner quote
 npx convex run users:setRole '{"email":"you@example.com","role":"admin"}'
 ```
 
+### Test accounts (no real email needed)
+
+Clerk **development** instances accept test addresses: any email containing
+`+clerk_test` is verified with the code `424242`, and nothing is sent. Each
+clone uses its own Clerk app, so sign up with these once on your instance:
+
+| Role | Email | Verification code |
+| --- | --- | --- |
+| Admin and lender | `alice+clerk_test@example.com` | `424242` |
+| Borrower | `bob+clerk_test@example.com` | `424242` |
+
+1. Choose **Create an account** and enter the email (not a social button). If
+   asked for a password, make up your own.
+2. Use a private window for the second account.
+3. After Alice has signed up, make her the admin:
+
+   ```sh
+   npx convex run users:setRole '{"email":"alice+clerk_test@example.com","role":"admin"}'
+   ```
+
+4. As Alice, list a tool. As Bob, request it. As Alice, approve it and mark it
+   returned.
+
+If the code is rejected, check that test mode is enabled in the Clerk dashboard.
+Test addresses are for development only, never production.
+
 ### Try the automation
 
 - Request a tool from a second account: n8n logs a mock notification and the
